@@ -1,5 +1,7 @@
-import pygame
+import json
 import random
+
+import pygame
 
 WIDTH, HEIGHT = 960, 640
 
@@ -10,6 +12,15 @@ def draw_meter(screen, ship):
     color = (220, 70, 70) if ship.exhausted else (90, 200, 255)
     pygame.draw.rect(screen, color, (x, y, fill, h))
 
+def spawn_asteroid(ship):
+    if ship.vel.length() > 50:
+        heading = ship.vel.as_polar()[1]
+    else:
+        heading = random.uniform(0, 360)
+    angle = heading + random.uniform(-60, 60)
+    offset = pygame.Vector2(1, 0).rotate(angle) * random.uniform(700, 900)
+    drift = pygame.Vector2(1, 0).rotate(random.uniform(0, 360)) * random.uniform(10, 60)
+    return Asteroid(ship.pos + offset, drift, random.randint(14, 40))
 
 class Ship:
     def __init__(self, x, y):
@@ -77,6 +88,22 @@ class Starfield:
             sy = (y - camera.y * parallax) % HEIGHT
             screen.fill((bright, bright, bright), (sx, sy, size, size))
 
+class Asteroid:
+    def __init__(self, pos, vel, radius):
+        self.pos = pos
+        self.vel = vel
+        self.radius = radius
+
+    def update(self, dt):
+        self.pos += self.vel * dt
+
+    def draw(self, screen, camera):
+        center = self.pos - camera
+        pygame.draw.circle(screen, (140, 130, 120), center, self.radius, 3)
+
+
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -85,6 +112,10 @@ def main():
 
     ship = Ship(WIDTH / 2, HEIGHT / 2)
     stars = Starfield()
+
+    asteroids = []
+    spawn_timer = 0
+    start = ship.pos.copy()
 
     running = True
     while running:
@@ -107,10 +138,30 @@ def main():
 
         ship.update(dt)
 
+        distance = ship.pos.distance_to(start)
+        difficulty = min(1, distance / 30000)
+        spawn_timer -= dt
+        if spawn_timer <= 0:
+            asteroids.append(spawn_asteroid(ship))
+            spawn_timer = 1.0 - 0.7 * difficulty
+
+        for a in asteroids:
+            a.update(dt)
+        asteroids = [a for a in asteroids if a.pos.distance_to(ship.pos) < 1200]
+
+        for a in asteroids:
+            if a.pos.distance_to(ship.pos) < a.radius + 10:
+                ship = Ship(WIDTH / 2, HEIGHT / 2)
+                start = ship.pos.copy()
+                asteroids.clear()
+                break
+
         camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT / 2)
 
         screen.fill((8, 8, 20))
         stars.draw(screen, camera)
+        for a in asteroids:
+            a.draw(screen, camera)
         ship.draw(screen, camera)
         draw_meter(screen, ship)
         pygame.display.flip()
