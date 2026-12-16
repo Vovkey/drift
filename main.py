@@ -20,9 +20,11 @@ class Ship:
         self.energy = self.max_energy
         self.exhausted = False
         self.recharge_delay = 0
+        self.ang_vel = 0
 
     def rotate(self, direction, dt):
-        self.angle += direction * 180 * dt
+        self.ang_vel += direction * 300 * dt
+        self.ang_vel = max(-270, min(270, self.ang_vel))
 
     def boost(self, dt):
         if self.exhausted:
@@ -37,6 +39,9 @@ class Ship:
             self.exhausted = True
 
     def update(self, dt):
+        self.angle += self.ang_vel * dt
+        self.ang_vel *= 0.997 ** (dt * 60)
+
         self.pos += self.vel * dt
 
         if self.recharge_delay > 0:
