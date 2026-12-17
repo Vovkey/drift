@@ -12,14 +12,14 @@ def draw_meter(screen, ship):
     color = (220, 70, 70) if ship.exhausted else (90, 200, 255)
     pygame.draw.rect(screen, color, (x, y, fill, h))
 
-def spawn_asteroid(ship):
+def spawn_asteroid(ship, near=600, far=800):
     if ship.vel.length() > 50:
         heading = ship.vel.as_polar()[1]
     else:
         heading = random.uniform(0, 360)
     angle = heading + random.uniform(-60, 60)
-    offset = pygame.Vector2(1, 0).rotate(angle) * random.uniform(700, 900)
-    drift = pygame.Vector2(1, 0).rotate(random.uniform(0, 360)) * random.uniform(10, 60)
+    offset = pygame.Vector2(1, 0).rotate(angle) * random.uniform(near, far)
+    drift = (-offset).normalize().rotate(random.uniform(-25, 25)) * random.uniform(30, 90)
     return Asteroid(ship.pos + offset, drift, random.randint(14, 40))
 
 class Ship:
@@ -101,7 +101,22 @@ class Asteroid:
         center = self.pos - camera
         pygame.draw.circle(screen, (140, 130, 120), center, self.radius, 3)
 
+SAVE_FILE = "drift_save.json"
 
+def load_best():
+    try:
+        with open(SAVE_FILE) as f:
+            return json.load(f)["best"]
+    except (OSError, ValueError, KeyError):
+        return 0
+
+def save_best(best):
+    with open(SAVE_FILE, "w") as f:
+        json.dump({"best": best}, f)
+
+def draw_text(screen, font, text, center, color=(230, 230, 255)):
+    img = font.render(text, True, color)
+    screen.blit(img, img.get_rect(center=center))
 
 
 def main():
@@ -109,13 +124,21 @@ def main():
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Drift")
     clock = pygame.time.Clock()
+    font = pygame.font.SysFont(None, 36)
+    big_font = pygame.font.SysFont(None, 80)
 
-    ship = Ship(WIDTH / 2, HEIGHT / 2)
     stars = Starfield()
+    best = load_best()
 
-    asteroids = []
-    spawn_timer = 0
-    start = ship.pos.copy()
+    def reset():
+        new_ship = Ship(WIDTH / 2, HEIGHT / 2)
+        rocks = [spawn_asteroid(new_ship, 300, 500) for _ in range(6)]
+        return new_ship, rocks, 0, new_ship.pos.copy()
+
+    ship, asteroids, spawn_timer, start = reset()
+    alive = True
+    score = 0
+    new_best = False
 
     running = True
     while running:
@@ -124,49 +147,71 @@ def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_r and not alive:
+                   ship, asteroids, spawn_timer, start = reset()
+                   alive = True
+                   score = 0
+                   new_best = False
+                if event.key == pygame.K_ESCAPE:
+                    running = False
 
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                running = False
 
-        keys = pygame.key.get_pressed()
-        if keys[pygame.K_LEFT]:
-            ship.rotate(-1, dt)
-        if keys[pygame.K_RIGHT]:
-            ship.rotate(1, dt)
-        if keys[pygame.K_SPACE]:
-            ship.boost(dt)
+        if alive:
+            keys = pygame.key.get_pressed()
+            if keys[pygame.K_LEFT]:
+                ship.rotate(-1, dt)
+            if keys[pygame.K_RIGHT]:
+                ship.rotate(1, dt)
+            if keys[pygame.K_SPACE]:
+                ship.boost(dt)
+            ship.update(dt)
 
-        ship.update(dt)
+            distance = ship.pos.distance_to(start)
+            score = int(distance / 10)
+            difficulty = min(1, distance / 30000)
+            spawn_timer -= dt
+            if spawn_timer <= 0:
+                asteroids.append(spawn_asteroid(ship))
+                spawn_timer = 1.0 - 0.7 * difficulty
 
-        distance = ship.pos.distance_to(start)
-        difficulty = min(1, distance / 30000)
-        spawn_timer -= dt
-        if spawn_timer <= 0:
-            asteroids.append(spawn_asteroid(ship))
-            spawn_timer = 1.0 - 0.7 * difficulty
+            for a in asteroids:
+                a.update(dt)
+            asteroids = [a for a in asteroids if a.pos.distance_to(ship.pos) < 1200]
 
-        for a in asteroids:
-            a.update(dt)
-        asteroids = [a for a in asteroids if a.pos.distance_to(ship.pos) < 1200]
+            for a in asteroids:
+                if a.pos.distance_to(ship.pos) < a.radius + 10:
+                    alive = False
+                    if score > best:
+                        best = score
+                        new_best = True
+                        save_best(best)
+                    break
 
-        for a in asteroids:
-            if a.pos.distance_to(ship.pos) < a.radius + 10:
-                ship = Ship(WIDTH / 2, HEIGHT / 2)
-                start = ship.pos.copy()
-                asteroids.clear()
-                break
-
-        camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT / 2)
+        camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT/ 2)
 
         screen.fill((8, 8, 20))
         stars.draw(screen, camera)
         for a in asteroids:
             a.draw(screen, camera)
-        ship.draw(screen, camera)
-        draw_meter(screen, ship)
+        if alive:
+            ship.draw(screen, camera)
+            draw_meter(screen, ship)
+
+        draw_text(screen, font, f"{score} km", (WIDTH - 90, 30))
+        draw_text(screen, font, f"best: {best}", (WIDTH - 90, 60), (140, 140, 180))
+
+        if not alive:
+            draw_text(screen, big_font, "GAME OVER", (WIDTH / 2, HEIGHT / 2 - 40))
+            draw_text(screen, font, f"{score} km", (WIDTH / 2, HEIGHT / 2 + 20))
+            if new_best:
+                draw_text(screen, font, "new best!", (WIDTH / 2, HEIGHT / 2 + 55), (255, 220, 90))
+            draw_text(screen, font, "press R to retry", (WIDTH / 2, HEIGHT / 2 + 100), (140, 140, 180))
+
         pygame.display.flip()
 
     pygame.quit()
+
 
 
 if __name__ == "__main__":
