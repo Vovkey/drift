@@ -101,6 +101,37 @@ class Asteroid:
         center = self.pos - camera
         pygame.draw.circle(screen, (140, 130, 120), center, self.radius, 3)
 
+class Particle:
+    def __init__(self, pos, vel, life, color, size):
+        self.pos = pos
+        self.vel = vel
+        self.life = life
+        self.max_life = life
+        self.color = color
+        self.size = size
+
+    def update(self, dt):
+        self.pos += self.vel * dt
+        self.life -= dt
+
+    def draw(self, screen, camera):
+        t = max(0, self.life / self.max_life)
+        color = tuple(int(c * t) for c in self.color)
+        radius = max(1, int(self.size * t))
+        pygame.draw.circle(screen, color, self.pos - camera, radius)
+
+def emit_flam(particles, ship):
+    back = pygame.Vector2(-1, 0).rotate(ship.angle)
+    for _ in range(2):
+        spread = back.rotate(random.uniform(-15, 15))
+        vel = ship.vel + spread * random.uniform(150, 250)
+        pos = ship.pos + back * 12
+        particles.append(Particle(pos, vel, random.uniform(0.25, 0.5), (255, 170, 60), random.randint(2, 4)))
+
+def explode(particles, pos):
+    for _ in range(40):
+        vel = pygame.Vector2(1, 0).rotate(random.uniform(0, 360)) * random.uniform(40, 320)
+        particles.append(Particle(pos.copy(), vel, random.uniform(0.5, 1.2), (255, 200, 120), random.randint(2, 5)))
 SAVE_FILE = "drift_save.json"
 
 def load_best():
@@ -139,6 +170,7 @@ def main():
     alive = True
     score = 0
     new_best = False
+    particles = []
 
     running = True
     while running:
@@ -153,6 +185,7 @@ def main():
                    alive = True
                    score = 0
                    new_best = False
+                   particles.clear()
                 if event.key == pygame.K_ESCAPE:
                     running = False
 
@@ -165,6 +198,8 @@ def main():
                 ship.rotate(1, dt)
             if keys[pygame.K_SPACE]:
                 ship.boost(dt)
+                if not ship.exhausted:
+                    emit_flam(particles, ship)
             ship.update(dt)
 
             distance = ship.pos.distance_to(start)
@@ -182,6 +217,7 @@ def main():
             for a in asteroids:
                 if a.pos.distance_to(ship.pos) < a.radius + 10:
                     alive = False
+                    explode(particles, ship.pos)
                     if score > best:
                         best = score
                         new_best = True
@@ -191,9 +227,16 @@ def main():
         camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT/ 2)
 
         screen.fill((8, 8, 20))
+
+        for p in particles:
+            p.update(dt)
+        particles = [p for p in particles if p.life > 0]
+
         stars.draw(screen, camera)
         for a in asteroids:
             a.draw(screen, camera)
+        for p in particles:
+            p.draw(screen, camera)
         if alive:
             ship.draw(screen, camera)
             draw_meter(screen, ship)
