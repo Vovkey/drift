@@ -82,11 +82,17 @@ class Starfield:
                 int(80 + 175 * parallax),
             ))
 
-    def draw(self, screen, camera):
+    def draw(self, screen, camera, vel):
         for x, y, parallax, size, bright in self.stars:
             sx = (x - camera.x * parallax) % WIDTH
             sy = (y - camera.y * parallax) % HEIGHT
-            screen.fill((bright, bright, bright), (sx, sy, size, size))
+            color = (bright, bright, bright)
+
+            tail = vel * parallax * 0.04
+            if tail.length() > 3:
+                pygame.draw.line(screen, color, (sx, sy), (sx + tail.x, sy + tail.y), size)
+            else:
+                screen.fill(color, (sx, sy, size, size))
 
 class Asteroid:
     def __init__(self, pos, vel, radius):
@@ -236,7 +242,7 @@ def main():
             p.update(dt)
         particles = [p for p in particles if p.life > 0]
 
-        stars.draw(screen, camera)
+        stars.draw(screen, camera, ship.vel)
         for a in asteroids:
             a.draw(screen, camera)
         for p in particles:
