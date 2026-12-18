@@ -171,6 +171,7 @@ def main():
     score = 0
     new_best = False
     particles = []
+    shake = 0
 
     running = True
     while running:
@@ -218,13 +219,16 @@ def main():
                 if a.pos.distance_to(ship.pos) < a.radius + 10:
                     alive = False
                     explode(particles, ship.pos)
+                    shake = 18
                     if score > best:
                         best = score
                         new_best = True
                         save_best(best)
                     break
 
-        camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT/ 2)
+        shake = max(0, shake - 40 * dt)
+        offset = pygame.Vector2(random.uniform(-1, 1), random.uniform(-1, 1)) * shake
+        camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT / 2) + offset
 
         screen.fill((8, 8, 20))
 
