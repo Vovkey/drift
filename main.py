@@ -1,4 +1,6 @@
+import array
 import json
+import math
 import random
 
 import pygame
@@ -167,7 +169,34 @@ def draw_text(screen, font, text, center, color=(230, 230, 255)):
     screen.blit(img, img.get_rect(center=center))
 
 
+SAMPLE_RATE = 44100
+
+def make_sound(samples):
+    return pygame.mixer.Sound(buffer=array.array("h", samples))
+
+def make_boost_sound():
+    out = []
+    for i in range(SAMPLE_RATE // 2):
+        t = i / SAMPLE_RATE
+        tone = math.sin(2 * math.pi * 70 * t) * 0.5
+        hiss = random.uniform(-1, 1) * 0.25
+        out.append(int((tone + hiss) * 32767 * 0.4))
+    return make_sound(out)
+
+def make_crash_sound():
+    n = int(SAMPLE_RATE * 0.7)
+    out = []
+    smooth = 0
+    for i in range(n):
+        env = (1 - i / n) ** 2
+        smooth = smooth * 0.9 + random.uniform(-1, 1) * 0.1
+        out.append(max(-32767, min(32767, int(smooth * env * 32767 * 3))))
+    return make_sound(out)
+
+
 def main():
+    pygame.mixer.pre_init(44100, -16, 1)
+
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Drift")
@@ -190,6 +219,10 @@ def main():
     particles = []
     shake = 0
     death_vel = pygame.Vector2(0, 0)
+
+    boost_sound = make_boost_sound()
+    crash_sound = make_crash_sound()
+    hum_on = False
 
     started = False
 
@@ -223,10 +256,18 @@ def main():
                 ship.rotate(-1, dt)
             if keys[pygame.K_RIGHT]:
                 ship.rotate(1, dt)
+            thrusting = keys[pygame.K_SPACE] and not ship.exhausted
             if keys[pygame.K_SPACE]:
                 ship.boost(dt)
                 if not ship.exhausted:
                     emit_flam(particles, ship)
+
+            if thrusting and not hum_on:
+                boost_sound.play(-1)
+                hum_on = True
+            elif not thrusting and hum_on:
+                boost_sound.fadeout(120)
+                hum_on = False
             ship.update(dt)
 
             distance = ship.pos.distance_to(start)
@@ -245,6 +286,9 @@ def main():
                 if a.pos.distance_to(ship.pos) < a.radius + 10:
                     alive = False
                     explode(particles, ship.pos)
+                    crash_sound.play()
+                    boost_sound.stop()
+                    hum_on = False
                     shake = 18
                     death_vel = ship.vel.copy()
                     if score > best:
