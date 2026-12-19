@@ -24,6 +24,26 @@ def spawn_asteroid(ship, near=600, far=800):
     drift = (-offset).normalize().rotate(random.uniform(-25, 25)) * random.uniform(30, 90)
     return Asteroid(ship.pos + offset, drift, random.randint(14, 40))
 
+def ahead_offset(ship, near, far, spread = 60):
+    if ship.vel.length() > 50:
+        heading = ship.vel.as_polar()[1]
+    else:
+        heading = random.uniform(0, 360)
+    angle = heading + random.uniform(-spread, spread)
+    return pygame.Vector2(1, 0).rotate(angle) * random.uniform(near, far)
+
+def spawn_pickup(ship):
+    offset = ahead_offset(ship, 450, 700, spread=40)
+    drift = (-offset).normalize() * random.uniform(10, 30)
+    return Pickup(ship.pos + offset, drift)
+
+def spawn_comet(ship, difficulty):
+    offset = ahead_offset(ship, 550, 800, spread=35)
+    speed = random.uniform(180, 260) * (1 + 0.4 * difficulty)
+    drift = (-offset).normalize().rotate(random.uniform(-15, 15)) * speed
+    return Comet(ship.pos + offset, drift, random.uniform(6, 11))
+
+
 class Ship:
     def __init__(self, x, y):
         self.pos = pygame.Vector2(x, y)
@@ -50,6 +70,12 @@ class Ship:
         if self.energy <= 0:
             self.energy = 0
             self.exhausted = True
+
+    def refill(self, amount):
+        self.energy = min(self.max_energy, self.energy + amount)
+        self.recharge_delay = 0
+        if self.exhausted and self.energy >= 30:
+            self.exhausted = False
 
     def update(self, dt):
         self.angle += self.ang_vel * dt
@@ -119,6 +145,56 @@ class Asteroid:
         points = [self.pos - camera + p.rotate(self.angle) for p in self.shape]
         pygame.draw.polygon(screen, (140, 130, 120), points, 3)
 
+class Comet:
+    def __init__(self, pos, vel, radius):
+        self.pos = pos
+        self.vel = vel
+        self.radius = radius
+        self.age = 0
+
+    def update(self, dt):
+        self.pos += self.vel * dt
+        self.age += dt
+
+    def draw(self, screen, camera):
+        center = self.pos - camera
+        speed = self.vel.length()
+        if speed > 0:
+            tail_len = min(70, speed * 0.25)
+            back = -self.vel / speed
+            for i, color in enumerate([(120, 60, 40), (200, 110, 60), (255, 180, 100)]):
+                start = center + back * tail_len * (i + 1) / 3
+                pygame.draw.line(screen, color, start, center, 4 - i)
+        pulse = 0.85 + 0.15 * math.sin(self.age * 14)
+        pygame.draw.circle(screen, (255, 225, 170), center, int(self.radius * pulse))
+        pygame.draw.circle(screen, (255, 150, 80), center, int(self.radius * pulse), 2)
+
+class Pickup:
+    def __init__(self, pos, vel):
+        self.pos = pos
+        self.vel = vel
+        self.radius = 12
+        self.age = 0
+
+    def update(self, dt):
+        self.pos += self.vel * dt
+        self.age += dt
+
+    def draw(self, screen, camera):
+        center = self.pos - camera
+        pulse = 1 + 0.15 * math.sin(self.age * 6)
+        r = self.radius * pulse
+        pygame.draw.circle(screen, (90, 255, 210), center, int(r + 5), 1)
+        pygame.draw.circle(screen, (90, 255, 210), center, int(r), 2)
+        diamond = [
+            center + pygame.Vector2(0, -r * 0.55),
+            center + pygame.Vector2(r * 0.55, 0),
+            center + pygame.Vector2(0, r * 0.55),
+            center + pygame.Vector2(-r * 0.55, 0),
+        ]
+        pygame.draw.polygon(screen, (90, 255, 210), diamond)
+
+
 
 class Particle:
     def __init__(self, pos, vel, life, color, size):
@@ -151,6 +227,12 @@ def explode(particles, pos):
     for _ in range(40):
         vel = pygame.Vector2(1, 0).rotate(random.uniform(0, 360)) * random.uniform(40, 320)
         particles.append(Particle(pos.copy(), vel, random.uniform(0.5, 1.2), (255, 200, 120), random.randint(2, 5)))
+
+def sparkle(particles, pos):
+    for _ in range(14):
+        vel = pygame.Vector2(1, 0).rotate(random.uniform(0, 360)) * random.uniform(30, 140)
+        particles.append(Particle(pos.copy(), vel, random.uniform(0.3, 0.7), (90, 255, 210), random.randint(2, 4)))
+
 SAVE_FILE = "drift_save.json"
 
 def load_best():
@@ -193,6 +275,17 @@ def make_crash_sound():
         out.append(max(-32767, min(32767, int(smooth * env * 32767 * 3))))
     return make_sound(out)
 
+def make_pickup_sound():
+    n = int(SAMPLE_RATE * 0.18)
+    out = []
+    phase = 0
+    for i in range(n):
+        p = i / n
+        freq = 660 + 440 * p
+        phase += 2 * math.pi * freq / SAMPLE_RATE
+        env = (1 - p) ** 1.5
+        out.append(int(math.sin(phase) * env * 32767 * 0.3))
+    return make_sound(out)
 
 def main():
     pygame.mixer.pre_init(44100, -16, 1)
@@ -210,9 +303,8 @@ def main():
     def reset():
         new_ship = Ship(WIDTH / 2, HEIGHT / 2)
         rocks = [spawn_asteroid(new_ship, 300, 500) for _ in range(6)]
-        return new_ship, rocks, 0, new_ship.pos.copy()
-
-    ship, asteroids, spawn_timer, start = reset()
+        return new_ship, rocks, [], [], 0, 2.0, 1.5, new_ship.pos.copy()
+    ship, asteroids, comets, pickups, spawn_timer, comet_timer, pickup_timer, start = reset()
     alive = True
     score = 0
     new_best = False
@@ -222,6 +314,7 @@ def main():
 
     boost_sound = make_boost_sound()
     crash_sound = make_crash_sound()
+    pickup_sound = make_pickup_sound()
     hum_on = False
 
     started = False
@@ -238,12 +331,12 @@ def main():
                     running = False
                 elif not started:
                     started = True
-                    ship, asteroids, spawn_timer, start = reset()
+                    ship, asteroids, comets, pickups, spawn_timer, comet_timer, pickup_timer, start= reset()
                     alive = True
                     score = 0
                     new_best = False
                 elif event.key == pygame.K_r:
-                    ship, asteroids, spawn_timer, start = reset()
+                    ship, asteroids, comets, pickups, spawn_timer, comet_timer, pickup_timer, start = reset()
                     particles.clear()
                     alive = True
                     score = 0
@@ -282,20 +375,55 @@ def main():
                 a.update(dt)
             asteroids = [a for a in asteroids if a.pos.distance_to(ship.pos) < 1200]
 
+            pickup_timer -= dt
+            if pickup_timer <= 0:
+                pickups.append(spawn_pickup(ship))
+                pickup_timer = random.uniform(3.5, 6.0)
+
+            if distance > 3000:
+                comet_timer -= dt
+                if comet_timer <= 0:
+                    comets.append(spawn_comet(ship, difficulty))
+                    comet_timer = random.uniform(2.4, 4.2) - 1.2 * difficulty
+
+            for c in comets:
+                c.update(dt)
+            comets = [c for c in comets if c.pos.distance_to(ship.pos) < 1200]
+
+            for p in pickups:
+                p.update(dt)
+            pickups = [p for p in pickups if p.pos.distance_to(ship.pos) < 1200]
+
+            for p in pickups:
+                if p.pos.distance_to(ship.pos) < p.radius + 12:
+                    ship.refill(40)
+                    sparkle(particles, p.pos)
+                    pickup_sound.play()
+                    pickups.remove(p)
+                    break
+
+            crashed = False
             for a in asteroids:
                 if a.pos.distance_to(ship.pos) < a.radius + 10:
-                    alive = False
-                    explode(particles, ship.pos)
-                    crash_sound.play()
-                    boost_sound.stop()
-                    hum_on = False
-                    shake = 18
-                    death_vel = ship.vel.copy()
-                    if score > best:
-                        best = score
-                        new_best = True
-                        save_best(best)
+                    crashed = True
                     break
+            if not crashed:
+                for c in comets:
+                    if c.pos.distance_to(ship.pos) < c.radius + 8:
+                        crashed = True
+                        break
+            if crashed:
+                alive = False
+                explode(particles, ship.pos)
+                crash_sound.play()
+                boost_sound.stop()
+                hum_on = False
+                shake = 18
+                death_vel = ship.vel.copy()
+                if score > best:
+                    best = score
+                    new_best = True
+                    save_best(best)
 
         for p in particles:
             p.update(dt)
@@ -316,8 +444,12 @@ def main():
             if not alive:
                 death_vel *= 0.92 ** (dt * 60)
             stars.draw(screen, camera, ship.vel if alive else death_vel)
+            for p in pickups:
+                p.draw(screen, camera)
             for a in asteroids:
                 a.draw(screen, camera)
+            for c in comets:
+                c.draw(screen, camera)
             for p in particles:
                 p.draw(screen, camera)
             if alive:
@@ -337,8 +469,6 @@ def main():
         pygame.display.flip()
 
     pygame.quit()
-
-
 
 if __name__ == "__main__":
     main()
