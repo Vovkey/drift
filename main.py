@@ -189,6 +189,9 @@ def main():
     new_best = False
     particles = []
     shake = 0
+    death_vel = pygame.Vector2(0, 0)
+
+    started = False
 
     running = True
     while running:
@@ -198,17 +201,23 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_r and not alive:
-                   ship, asteroids, spawn_timer, start = reset()
-                   alive = True
-                   score = 0
-                   new_best = False
-                   particles.clear()
                 if event.key == pygame.K_ESCAPE:
                     running = False
+                elif not started:
+                    started = True
+                    ship, asteroids, spawn_timer, start = reset()
+                    alive = True
+                    score = 0
+                    new_best = False
+                elif event.key == pygame.K_r:
+                    ship, asteroids, spawn_timer, start = reset()
+                    particles.clear()
+                    alive = True
+                    score = 0
+                    new_best = False
+                    shake = 0
 
-
-        if alive:
+        if started and alive:
             keys = pygame.key.get_pressed()
             if keys[pygame.K_LEFT]:
                 ship.rotate(-1, dt)
@@ -237,40 +246,49 @@ def main():
                     alive = False
                     explode(particles, ship.pos)
                     shake = 18
+                    death_vel = ship.vel.copy()
                     if score > best:
                         best = score
                         new_best = True
                         save_best(best)
                     break
 
+        for p in particles:
+            p.update(dt)
+        particles = [p for p in particles if p.life > 0]
         shake = max(0, shake - 40 * dt)
         offset = pygame.Vector2(random.uniform(-1, 1), random.uniform(-1, 1)) * shake
         camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT / 2) + offset
 
         screen.fill((8, 8, 20))
 
-        for p in particles:
-            p.update(dt)
-        particles = [p for p in particles if p.life > 0]
+        if not started:
+            title_cam = pygame.Vector2(pygame.time.get_ticks() * 0.03, 0)
+            stars.draw(screen, title_cam, pygame.Vector2(120, 0))
+            draw_text(screen, big_font, "DRIFT", (WIDTH / 2, HEIGHT / 2 - 40))
+            draw_text(screen, font, "press any key", (WIDTH / 2, HEIGHT / 2 + 30), (140, 140, 180))
+            draw_text(screen, font, f"best {best} km", (WIDTH / 2, HEIGHT / 2 + 70), (140, 140, 180))
+        else:
+            if not alive:
+                death_vel *= 0.92 ** (dt * 60)
+            stars.draw(screen, camera, ship.vel if alive else death_vel)
+            for a in asteroids:
+                a.draw(screen, camera)
+            for p in particles:
+                p.draw(screen, camera)
+            if alive:
+                ship.draw(screen, camera)
+                draw_meter(screen, ship)
 
-        stars.draw(screen, camera, ship.vel)
-        for a in asteroids:
-            a.draw(screen, camera)
-        for p in particles:
-            p.draw(screen, camera)
-        if alive:
-            ship.draw(screen, camera)
-            draw_meter(screen, ship)
+            draw_text(screen, font, f"{score} km", (WIDTH - 90, 30))
+            draw_text(screen, font, f"best {best}", (WIDTH - 90, 60), (140, 140, 180))
 
-        draw_text(screen, font, f"{score} km", (WIDTH - 90, 30))
-        draw_text(screen, font, f"best: {best}", (WIDTH - 90, 60), (140, 140, 180))
-
-        if not alive:
-            draw_text(screen, big_font, "GAME OVER", (WIDTH / 2, HEIGHT / 2 - 40))
-            draw_text(screen, font, f"{score} km", (WIDTH / 2, HEIGHT / 2 + 20))
-            if new_best:
-                draw_text(screen, font, "new best!", (WIDTH / 2, HEIGHT / 2 + 55), (255, 220, 90))
-            draw_text(screen, font, "press R to retry", (WIDTH / 2, HEIGHT / 2 + 100), (140, 140, 180))
+            if not alive:
+                draw_text(screen, big_font, "GAME OVER", (WIDTH / 2, HEIGHT / 2 - 40))
+                draw_text(screen, font, f"{score} km", (WIDTH / 2, HEIGHT / 2 + 20))
+                if new_best:
+                    draw_text(screen, font, "new best!", (WIDTH / 2, HEIGHT / 2 + 55), (255, 220, 90))
+                draw_text(screen, font, "press R to retry", (WIDTH / 2, HEIGHT / 2 + 100), (140, 140, 180))
 
         pygame.display.flip()
 
