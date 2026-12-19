@@ -99,13 +99,24 @@ class Asteroid:
         self.pos = pos
         self.vel = vel
         self.radius = radius
+        self.angle = random.uniform(0, 360)
+        self.spin = random.uniform(-40, 40)
+
+        count = random.randint(8, 12)
+        self.shape = []
+        for i in range(count):
+            a = 360 / count * i
+            r = radius * random.uniform(0.7, 1.15)
+            self.shape.append(pygame.Vector2(r, 0).rotate(a))
 
     def update(self, dt):
         self.pos += self.vel * dt
+        self.angle += self.spin * dt
 
     def draw(self, screen, camera):
-        center = self.pos - camera
-        pygame.draw.circle(screen, (140, 130, 120), center, self.radius, 3)
+        points = [self.pos - camera + p.rotate(self.angle) for p in self.shape]
+        pygame.draw.polygon(screen, (140, 130, 120), points, 3)
+
 
 class Particle:
     def __init__(self, pos, vel, life, color, size):
