@@ -248,6 +248,26 @@ class Particle:
         radius = max(1, int(self.size * t))
         pygame.draw.circle(screen, color, self.pos - camera, radius)
 
+class Popup:
+    def __init__(self, pos, text, color=(255, 220, 90)):
+        self.pos = pos.copy()
+        self.text = text
+        self.color = color
+        self.life = 0.8
+
+    def update(self, dt):
+        self.pos.y -= 45 * dt
+        self.life -= dt
+
+    def draw(self, screen, camera, font):
+        t = max(0, self.life / 0.8)
+        img = font.render(self.text, True, (
+            int(self.color[0] * t),
+            int(self.color[1] * t),
+            int(self.color[2] * t),
+        ))
+        screen.blit(img, img.get_rect(center=self.pos - camera))
+
 def emit_flam(particles, ship):
     back = pygame.Vector2(-1, 0).rotate(ship.angle)
     for _ in range(2):
@@ -350,6 +370,7 @@ def main():
     score = 0
     new_best = False
     particles = []
+    popups = []
     shake = 0
     death_vel = pygame.Vector2(0, 0)
 
@@ -379,6 +400,7 @@ def main():
                     started = True
                     ship, asteroids, comets, pickups, spawn_timer, comet_timer, pickup_timer, start= reset()
                     alive = True
+                    popups.clear()
                     score = 0
                     new_best = False
                 elif event.key == pygame.K_r:
@@ -392,6 +414,7 @@ def main():
                     combo_timer = 0.0
                     bonus = 0
                     wave_at = 12000
+                    popups.clear()
 
         if started and alive:
             keys = pygame.key.get_pressed()
@@ -440,6 +463,7 @@ def main():
                         combo = min(combo + 1, 8)
                         combo_timer = 2.5
                         bonus += int(50 * (1 + combo * 0.5))
+                        popups.append(Popup(a.pos, f"+{int(50 * (1 + combo * 0.5))}"))
                         sparkle(particles, (a.pos + ship.pos) / 2, (230, 230, 255))
 
             if combo > 0:
@@ -476,17 +500,13 @@ def main():
                 if p.pos.distance_to(ship.pos) < p.radius + 12:
                     if p.kind == "shield":
                         ship.shield = True
+                        popups.append(Popup(p.pos, "SHIELD", (255, 210, 90)))
                     else:
                         ship.refill(40)
+                        popups.append(Popup(p.pos, "+40", (90, 255, 210)))
                     sparkle(particles, p.pos, p.color)
                     pickup_sound.play()
                     pickups.remove(p)
-                    break
-
-            crashed = False
-            for a in asteroids:
-                if a.pos.distance_to(ship.pos) < a.radius + 10:
-                    crashed = True
                     break
 
             hitter = None
@@ -503,6 +523,7 @@ def main():
             if hitter is not None and ship.invuln <= 0:
                 if ship.shield:
                     ship.shield = False
+                    popups.append(Popup(ship.pos, "BLOCKED", (255, 210, 90)))
                     ship.invuln = 1.0
                     if hitter in asteroids:
                         asteroids.remove(hitter)
@@ -530,6 +551,9 @@ def main():
         for p in particles:
             p.update(dt)
         particles = [p for p in particles if p.life > 0]
+        for p in popups:
+            p.update(dt)
+        popups = [p for p in popups if p.life > 0]
         shake = max(0, shake - 40 * dt)
         offset = pygame.Vector2(random.uniform(-1, 1), random.uniform(-1, 1)) * shake
         camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT / 2) + offset
@@ -542,8 +566,6 @@ def main():
             draw_text(screen, big_font, "DRIFT", (WIDTH / 2, HEIGHT / 2 - 40))
             draw_text(screen, font, "press any key", (WIDTH / 2, HEIGHT / 2 + 30), (140, 140, 180))
             draw_text(screen, font, f"best {best} km", (WIDTH / 2, HEIGHT / 2 + 70), (140, 140, 180))
-            if combo > 0:
-                draw_text(screen, font, f"x{1 + combo * 0.5:.1f}", (WIDTH - 90, 90), (255, 220, 90))
         else:
             if not alive:
                 death_vel *= 0.92 ** (dt * 60)
@@ -556,12 +578,20 @@ def main():
                 c.draw(screen, camera)
             for p in particles:
                 p.draw(screen, camera)
+            for p in popups:
+                p.draw(screen, camera, font)
             if alive:
                 ship.draw(screen, camera)
                 draw_meter(screen, ship)
 
             draw_text(screen, font, f"{score} km", (WIDTH - 90, 30))
             draw_text(screen, font, f"best {best}", (WIDTH - 90, 60), (140, 140, 180))
+
+            if  combo > 0:
+                draw_text(screen, font, f"x{1 + combo * 0.5:.1f}", (WIDTH - 90, 90), (255, 220, 90))
+                bar_w = int(70 * max(0, combo_timer / 2.5))
+                pygame.draw.rect(screen, (40, 40, 60), (WIDTH - 125, 112, 70, 5))
+                pygame.draw.rect(screen, (255, 220, 90), (WIDTH - 125, 112, bar_w, 5))
 
             if not alive:
                 draw_text(screen, big_font, "GAME OVER", (WIDTH / 2, HEIGHT / 2 - 40))
