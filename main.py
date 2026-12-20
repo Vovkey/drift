@@ -527,6 +527,17 @@ def main():
                     ship.invuln = 1.0
                     if hitter in asteroids:
                         asteroids.remove(hitter)
+                        if hitter.radius >= 30:
+                            push = hitter.pos - ship.pos
+                            if push.length() < 0:
+                                push = push.normalize()
+                            else:
+                                push = pygame.Vector2(1, 0).rotate(ship.angle)
+                            for s in (-1, 1):
+                                side = push.rotate(55 * s)
+                                shard = Asteroid(hitter.pos.copy(), hitter.vel * 0.5 + side * 130, random.randint(12, 18))
+                                shard.grazed = True
+                                asteroids.append(shard)
                     else:
                         comets.remove(hitter)
                     explode(particles, hitter.pos)
