@@ -44,6 +44,22 @@ def spawn_comet(ship, difficulty):
     drift = (-offset).normalize().rotate(random.uniform(-15, 15)) * speed
     return Comet(ship.pos + offset, drift, random.uniform(6, 11))
 
+def spawn_wave(ship):
+    if ship.vel.length() > 50:
+        heading = ship.vel.as_polar()[1]
+    else:
+        heading = 0
+    forward = pygame.Vector2(1, 0).rotate(heading)
+    side = pygame.Vector2(0, 1).rotate(heading)
+    gap = random.randint(-2, 2)
+    rocks = []
+    for i in range(-4, 5):
+        if i == gap:
+            continue
+        offset = forward * random.uniform(700, 850) + side * (i * 130 + random.uniform(-25, 25))
+        drift = -forward * random.uniform(25, 45)
+        rocks.append(Asteroid(ship.pos + offset, drift, random.randint(22, 36)))
+    return rocks
 
 class Ship:
     def __init__(self, x, y):
@@ -389,6 +405,10 @@ def main():
             distance = ship.pos.distance_to(start)
             score = int(distance / 10) + bonus
             difficulty = min(1, distance / 30000)
+            if distance >= wave_at:
+                asteroids.extend(spawn_wave(ship))
+                wave_at += 12000
+                shake = max(shake, 6)
             spawn_timer -= dt
             if spawn_timer <= 0:
                 asteroids.append(spawn_asteroid(ship))
