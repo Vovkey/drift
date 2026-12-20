@@ -268,6 +268,22 @@ class Popup:
         ))
         screen.blit(img, img.get_rect(center=self.pos - camera))
 
+class Shock:
+    def __init__(self, pos, color=(255, 210, 90)):
+        self.pos = pos.copy()
+        self.color = color
+        self.radius = 20
+        self.life = 0.45
+
+    def update(self, dt):
+        self.radius += 420 * dt
+        self.life -= dt
+
+    def draw(self, screen, camera):
+        t = max(0, self.life / 0.45)
+        color = tuple(int(c * t) for c in self.color)
+        pygame.draw.circle(screen, color, self.pos - camera, int(self.radius), 2)
+
 def emit_flam(particles, ship):
     back = pygame.Vector2(-1, 0).rotate(ship.angle)
     for _ in range(2):
@@ -371,6 +387,7 @@ def main():
     new_best = False
     particles = []
     popups = []
+    shoks = []
     shake = 0
     death_vel = pygame.Vector2(0, 0)
 
@@ -385,10 +402,14 @@ def main():
     hum_on = False
 
     started = False
+    paused = False
 
     running = True
     while running:
         dt = clock.tick(60) / 1000
+
+        if paused:
+            dt = 0
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -401,6 +422,7 @@ def main():
                     ship, asteroids, comets, pickups, spawn_timer, comet_timer, pickup_timer, start= reset()
                     alive = True
                     popups.clear()
+                    shoks = []
                     score = 0
                     new_best = False
                 elif event.key == pygame.K_r:
@@ -410,11 +432,14 @@ def main():
                     score = 0
                     new_best = False
                     shake = 0
+                    paused = False
                     combo = 0
                     combo_timer = 0.0
                     bonus = 0
                     wave_at = 12000
                     popups.clear()
+                elif event.key == pygame.K_p and alive:
+                    paused = not paused
 
         if started and alive:
             keys = pygame.key.get_pressed()
@@ -525,6 +550,11 @@ def main():
                     ship.shield = False
                     popups.append(Popup(ship.pos, "BLOCKED", (255, 210, 90)))
                     ship.invuln = 1.0
+                    shoks.append(Shock(ship.pos))
+                    for a in asteroids:
+                        away = a.pos - ship.pos
+                        if a is not hitter and 0 < away.length() < 260:
+                            a.vel += away.normalize() * 160
                     if hitter in asteroids:
                         asteroids.remove(hitter)
                         if hitter.radius >= 30:
@@ -565,6 +595,9 @@ def main():
         for p in popups:
             p.update(dt)
         popups = [p for p in popups if p.life > 0]
+        for s in shoks:
+            s.update(dt)
+        shoks = [s for s in shoks if s.life > 0]
         shake = max(0, shake - 40 * dt)
         offset = pygame.Vector2(random.uniform(-1, 1), random.uniform(-1, 1)) * shake
         camera = ship.pos - pygame.Vector2(WIDTH / 2, HEIGHT / 2) + offset
@@ -591,9 +624,14 @@ def main():
                 p.draw(screen, camera)
             for p in popups:
                 p.draw(screen, camera, font)
+            for s in shoks:
+                s.draw(screen, camera)
             if alive:
                 ship.draw(screen, camera)
                 draw_meter(screen, ship)
+            if paused:
+                draw_text(screen, big_font, "PAUSED", (WIDTH / 2, HEIGHT / 2 - 40))
+                draw_text(screen, font, "press P to resume", (WIDTH / 2, HEIGHT / 2 + 20), (140, 140, 180))
 
             draw_text(screen, font, f"{score} km", (WIDTH - 90, 30))
             draw_text(screen, font, f"best {best}", (WIDTH - 90, 60), (140, 140, 180))
