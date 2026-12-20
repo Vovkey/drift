@@ -90,6 +90,9 @@ class Ship:
             self.energy = 0
             self.exhausted = True
 
+    def brake(self, dt):
+        self.vel *= 0.95 ** (dt * 60)
+
     def refill(self, amount):
         self.energy = min(self.max_energy, self.energy + amount)
         self.recharge_delay = 0
@@ -253,6 +256,14 @@ def emit_flam(particles, ship):
         pos = ship.pos + back * 12
         particles.append(Particle(pos, vel, random.uniform(0.25, 0.5), (255, 170, 60), random.randint(2, 4)))
 
+def emit_brake(particles, ship):
+    back = pygame.Vector2(-1, 0).rotate(ship.angle)
+    for _ in range(2):
+        spread = back.rotate(random.uniform(-40, 40))
+        vel = ship.vel * 0.4 + spread * random.uniform(80, 160)
+        pos = ship.pos + spread * 12
+        particles.append(Particle(pos, vel, random.uniform(0.15, 0.3), (150, 190, 255), random.randint(1, 3)))
+
 def explode(particles, pos):
     for _ in range(40):
         vel = pygame.Vector2(1, 0).rotate(random.uniform(0, 360)) * random.uniform(40, 320)
@@ -384,15 +395,18 @@ def main():
 
         if started and alive:
             keys = pygame.key.get_pressed()
-            if keys[pygame.K_LEFT]:
+            if keys[pygame.K_LEFT] or keys[pygame.K_a]:
                 ship.rotate(-1, dt)
-            if keys[pygame.K_RIGHT]:
+            if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
                 ship.rotate(1, dt)
             thrusting = keys[pygame.K_SPACE] and not ship.exhausted
             if keys[pygame.K_SPACE]:
                 ship.boost(dt)
                 if not ship.exhausted:
                     emit_flam(particles, ship)
+            if (keys[pygame.K_DOWN] or keys[pygame.K_s]) and ship.vel.length() > 30:
+                ship.brake(dt)
+                emit_brake(particles, ship)
 
             if thrusting and not hum_on:
                 boost_sound.play(-1)
@@ -451,6 +465,12 @@ def main():
             for p in pickups:
                 p.update(dt)
             pickups = [p for p in pickups if p.pos.distance_to(ship.pos) < 1200]
+
+            for p in pickups:
+                pull = ship.pos - p.pos
+                if 0 < pull.length() < 180:
+                    p.vel += pull.normalize() * 900 * dt
+                    p.vel *= 0.94 ** (dt * 60)
 
             for p in pickups:
                 if p.pos.distance_to(ship.pos) < p.radius + 12:
