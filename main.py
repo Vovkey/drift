@@ -522,6 +522,8 @@ def main():
             draw_text(screen, big_font, "DRIFT", (WIDTH / 2, HEIGHT / 2 - 40))
             draw_text(screen, font, "press any key", (WIDTH / 2, HEIGHT / 2 + 30), (140, 140, 180))
             draw_text(screen, font, f"best {best} km", (WIDTH / 2, HEIGHT / 2 + 70), (140, 140, 180))
+            if combo > 0:
+                draw_text(screen, font, f"x{1 + combo * 0.5:.1f}", (WIDTH - 90, 90), (255, 220, 90))
         else:
             if not alive:
                 death_vel *= 0.92 ** (dt * 60)
