@@ -1,2 +1,8 @@
 __pycache__/
+*.pyc
+build/
+dist/
+*.spec
 drift_save.json
+.venv/
+venv/
