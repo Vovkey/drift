@@ -505,6 +505,7 @@ def main():
                 asteroids.extend(spawn_wave(ship))
                 wave_at += 12000
                 shake = max(shake, 6)
+
             spawn_timer -= dt
             if spawn_timer <= 0:
                 asteroids.append(spawn_asteroid(ship))
@@ -592,6 +593,7 @@ def main():
                 if a.pos.distance_to(ship.pos) < a.radius + 10:
                     hitter = a
                     break
+
             if hitter is None:
                 for c in comets:
                     if c.pos.distance_to(ship.pos) < c.radius + 8:
@@ -604,10 +606,12 @@ def main():
                     popups.append(Popup(ship.pos, "BLOCKED", (255, 210, 90)))
                     ship.invuln = 1.0
                     shoks.append(Shock(ship.pos))
+
                     for a in asteroids:
                         away = a.pos - ship.pos
                         if a is not hitter and 0 < away.length() < 260:
                             a.vel += away.normalize() * 160
+
                     if hitter in asteroids:
                         asteroids.remove(hitter)
                         if hitter.radius >= 30:
