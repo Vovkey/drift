@@ -219,7 +219,7 @@ class Gate:
         center = self.pos - camera
         for i in range(3):
             r = self.radius - i * 10
-            color = (80 + i * 40, 140 + i * 30, 255, -i* 25)
+            color = (80 + i * 40, 140 + i * 30, 255 - i * 25)
             pygame.draw.circle(screen, color, center, r, 2)
         spin = self.age * 60
         for i in range(6):
