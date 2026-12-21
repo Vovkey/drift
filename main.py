@@ -61,6 +61,11 @@ def spawn_wave(ship):
         rocks.append(Asteroid(ship.pos + offset, drift, random.randint(22, 36)))
     return rocks
 
+def spawn_gate(ship):
+    offset = ahead_offset(ship, 600, 900, spread=25)
+    angle = offset.as_polar()[1]
+    return Gate(ship.pos + offset, angle)
+
 class Ship:
     def __init__(self, x, y):
         self.pos = pygame.Vector2(x, y)
@@ -197,6 +202,29 @@ class Comet:
         pulse = 0.85 + 0.15 * math.sin(self.age * 14)
         pygame.draw.circle(screen, (255, 225, 170), center, int(self.radius * pulse))
         pygame.draw.circle(screen, (255, 150, 80), center, int(self.radius * pulse), 2)
+
+class Gate:
+    def __init__(self, pos, angle):
+        self.pos = pos
+        self.angle = angle
+        self.radius = 70
+        self.age = 0
+        self.used = False
+
+    def update(self, dt):
+        self.pos += pygame.Vector2(1, 0).rotate(self.angle) * 20* dt
+        self.age += dt
+
+    def draw(self, screen, camera):
+        center = self.pos - camera
+        for i in range(3):
+            r = self.radius - i * 10
+            color = (80 + i * 40, 140 + i * 30, 255, -i* 25)
+            pygame.draw.circle(screen, color, center, r, 2)
+        spin = self.age * 60
+        for i in range(6):
+            p = center + pygame.Vector2(1, 0).rotate(spin + i * 60) * self.radius
+            pygame.draw.circle(screen, (200, 230, 255), p, 3)
 
 class Pickup:
     def __init__(self, pos, vel, kind="energy"):
@@ -387,6 +415,8 @@ def main():
     new_best = False
     particles = []
     popups = []
+    gates = []
+    gate_timer = 6.0
     shoks = []
     shake = 0
     death_vel = pygame.Vector2(0, 0)
@@ -422,6 +452,8 @@ def main():
                     ship, asteroids, comets, pickups, spawn_timer, comet_timer, pickup_timer, start= reset()
                     alive = True
                     popups.clear()
+                    gates.clear()
+                    gate_timer = 6.0
                     shoks = []
                     score = 0
                     new_best = False
@@ -438,6 +470,8 @@ def main():
                     bonus = 0
                     wave_at = 12000
                     popups.clear()
+                    gates.clear()
+                    gate_timer = 6.0
                 elif event.key == pygame.K_p and alive:
                     paused = not paused
 
@@ -534,6 +568,25 @@ def main():
                     pickups.remove(p)
                     break
 
+            gate_timer -= dt
+            if gate_timer <= 0 and distance > 1500:
+                gates.append(spawn_gate(ship))
+                gate_timer = random.uniform(9.0, 15.0)
+
+            for g in gates:
+                g.update(dt)
+            gates = [g for g in gates if g.pos.distance_to(ship.pos) < 1400]
+
+            for g in gates:
+                if not g.used and g.pos.distance_to(ship.pos) < 30:
+                    g.used = True
+                    bonus += 150
+                    ship.refill(25)
+                    popups.append(Popup(g.pos, "+150", (140, 200, 255)))
+                    sparkle(particles, g.pos, (140, 200, 255))
+                    pickup_sound.play()
+
+
             hitter = None
             for a in asteroids:
                 if a.pos.distance_to(ship.pos) < a.radius + 10:
@@ -626,6 +679,8 @@ def main():
                 p.draw(screen, camera, font)
             for s in shoks:
                 s.draw(screen, camera)
+            for g in gates:
+                g.drawI(screen, camera)
             if alive:
                 ship.draw(screen, camera)
                 draw_meter(screen, ship)
