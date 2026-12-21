@@ -680,7 +680,7 @@ def main():
             for s in shoks:
                 s.draw(screen, camera)
             for g in gates:
-                g.drawI(screen, camera)
+                g.draw(screen, camera)
             if alive:
                 ship.draw(screen, camera)
                 draw_meter(screen, ship)
