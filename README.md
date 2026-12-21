@@ -1,6 +1,7 @@
 # drift
 
-A space game. This weeks theme was **FAR, FAR AWAY** and what fits better than a game in space. Fly as far away as you can from your spawn!
+A space game. This project was made for Hack club Terra, which's theme this week was **FAR, FAR AWAY** and what fits better than a game in space.
+_Fly as far away as you can from your spawn!_
 
 ## Quickstart
 
